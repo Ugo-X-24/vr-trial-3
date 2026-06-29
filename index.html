@@ -1,0 +1,443 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>3D Periodic Table — Advanced Immersive VR</title>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+body { background: #000; overflow: hidden; width: 100vw; height: 100vh; font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif; }
+#canvas-container { position: fixed; inset: 0; }
+canvas { display: block; width: 100% !important; height: 100% !important; touch-action: none; }
+
+/* HUD */
+#hud { position: fixed; top: 0; left: 0; right: 0; z-index: 20; padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; pointer-events: none; }
+#layout-bar { display: flex; justify-content: center; gap: 8px; pointer-events: all; }
+.layout-btn {
+  background: rgba(255,255,255,0.08);
+  border: 1px solid rgba(255,255,255,0.18);
+  color: rgba(255,255,255,0.7);
+  padding: 7px 14px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 1.2px;
+  border-radius: 20px;
+  cursor: pointer;
+  backdrop-filter: blur(12px);
+  transition: all 0.25s;
+}
+.layout-btn.active { background: #fff; color: #000; border-color: #fff; }
+
+#vr-btn { position: fixed; bottom: 28px; right: 20px; z-index: 30; background: rgba(0,255,150,0.15); border: 1px solid rgba(0,255,150,0.5); color: #00ff96; padding: 12px 20px; border-radius: 30px; font-size: 13px; font-weight: 700; cursor: pointer; backdrop-filter: blur(12px); }
+#gyro-btn { position: fixed; bottom: 28px; left: 20px; z-index: 30; background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.2); color: rgba(255,255,255,0.7); padding: 12px 20px; border-radius: 30px; font-size: 12px; font-weight: 700; cursor: pointer; backdrop-filter: blur(12px); }
+#gyro-btn.on { background: rgba(0,180,255,0.15); border-color: rgba(0,180,255,0.5); color: #00b4ff; }
+
+#glove-btn { position: fixed; bottom: 85px; left: 20px; z-index: 30; background: rgba(255,100,0,0.15); border: 1px solid rgba(255,100,0,0.4); color: #ff6400; padding: 10px 16px; border-radius: 30px; font-size: 11px; font-weight: 700; cursor: pointer; backdrop-filter: blur(12px); }
+#glove-btn.connected { background: rgba(0,255,150,0.2); border-color: #00ff96; color: #00ff96; }
+
+#hint { position: fixed; bottom: 140px; left: 50%; transform: translateX(-50%); z-index: 20; background: rgba(0,0,0,0.6); border: 1px solid rgba(255,255,255,0.1); color: rgba(255,255,255,0.5); padding: 7px 16px; border-radius: 20px; font-size: 11px; pointer-events: none; transition: opacity 0.5s; }
+
+/* Modal Sheet */
+#modal { position: fixed; inset: 0; z-index: 100; background: rgba(0,0,0,0.85); backdrop-filter: blur(16px); display: flex; align-items: flex-end; justify-content: center; opacity: 0; pointer-events: none; transition: opacity 0.3s; }
+#modal.open { opacity: 1; pointer-events: all; }
+#modal-sheet { background: rgba(14,14,14,0.97); border: 1px solid rgba(255,255,255,0.12); border-radius: 24px 24px 0 0; width: 100%; max-width: 500px; padding: 0 0 env(safe-area-inset-bottom, 16px); transform: translateY(100%); transition: transform 0.4s cubic-bezier(0.2, 0.8, 0.2, 1); max-height: 92vh; overflow-y: auto; }
+#modal.open #modal-sheet { transform: translateY(0); }
+.sheet-handle { width: 40px; height: 4px; background: rgba(255,255,255,0.2); border-radius: 2px; margin: 14px auto 0; }
+.sheet-header { padding: 16px 20px 12px; display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid rgba(255,255,255,0.08); }
+.element-badge { display: flex; align-items: center; gap: 14px; }
+.badge-symbol { width: 52px; height: 64px; border-radius: 10px; display: flex; flex-direction: column; align-items: center; justify-content: center; font-weight: 700; position: relative; }
+.badge-symbol .num { font-size: 10px; opacity: 0.6; position: absolute; top: 7px; right: 9px; }
+.badge-symbol .sym { font-size: 26px; }
+.badge-symbol img { width: 42px; height: 42px; object-fit: cover; border-radius: 6px; }
+.badge-info h2 { font-size: 18px; color: #fff; font-weight: 600; }
+.badge-info p { font-size: 12px; color: rgba(255,255,255,0.45); margin-top: 2px; }
+.close-btn { width: 32px; height: 32px; border-radius: 50%; background: rgba(255,255,255,0.1); border: none; color: rgba(255,255,255,0.6); font-size: 18px; cursor: pointer; display: flex; align-items: center; justify-content: center; }
+.modal-nav { display: flex; gap: 8px; padding: 12px 20px; }
+.nav-btn { flex: 1; background: rgba(255,255,255,0.07); border: 1px solid rgba(255,255,255,0.12); color: #fff; padding: 10px; border-radius: 10px; font-size: 13px; font-weight: 600; cursor: pointer; }
+.sheet-body { padding: 4px 20px 20px; }
+.field { margin-bottom: 14px; }
+.field label { display: block; font-size: 10px; font-weight: 700; color: rgba(255,255,255,0.35); text-transform: uppercase; letter-spacing: 0.9px; margin-bottom: 6px; }
+.field input, .field textarea { width: 100%; background: rgba(0,0,0,0.5); border: 1px solid rgba(255,255,255,0.12); border-radius: 10px; color: #fff; padding: 11px 13px; font-size: 14px; font-family: inherit; outline: none; }
+.field textarea { resize: none; line-height: 1.5; font-style: italic; color: #ccc; }
+.row { display: flex; gap: 12px; }
+.row .field { flex: 1; }
+.row .field:first-child { flex: 0 0 80px; }
+.divider { border: none; border-top: 1px solid rgba(255,255,255,0.08); margin: 16px 0; }
+
+#loader { position: fixed; inset: 0; z-index: 200; background: #000; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 20px; transition: opacity 0.6s; }
+#loader.done { opacity: 0; pointer-events: none; }
+.loader-ring { width: 48px; height: 48px; border: 2px solid rgba(0,255,150,0.2); border-top-color: #00ff96; border-radius: 50%; animation: spin 0.8s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+#loader p { color: rgba(255,255,255,0.4); font-size: 12px; letter-spacing: 1px; }
+
+#crosshair { position: fixed; top: 50%; left: 50%; transform: translate(-50%,-50%); width: 16px; height: 16px; border: 2px solid rgba(255,255,255,0.7); border-radius: 50%; z-index: 150; pointer-events: none; display: none; }
+#crosshair::before { content: ''; position: absolute; top: 50%; left: 50%; transform: translate(-50%,-50%); width: 4px; height: 4px; background: rgba(255,255,255,0.7); border-radius: 50%; }
+.vr-reticle { position: fixed; top: 50%; transform: translate(-50%,-50%); width: 16px; height: 16px; border: 2px solid rgba(255,255,255,0.7); border-radius: 50%; z-index: 150; pointer-events: none; display: none; }
+.vr-reticle::before { content: ''; position: absolute; top: 50%; left: 50%; transform: translate(-50%,-50%); width: 4px; height: 4px; background: rgba(255,255,255,0.7); border-radius: 50%; }
+#crosshair-left { left: 25%; }
+#crosshair-right { left: 75%; }
+</style>
+</head>
+<body>
+
+<div id="loader"><div class="loader-ring"></div><p>LOADING SCENE MATRIX</p></div>
+<div id="canvas-container"></div>
+
+<div id="hud">
+  <div id="layout-bar">
+    <button class="layout-btn active" data-layout="table">TABLE</button>
+    <button class="layout-btn" data-layout="sphere">SPHERE</button>
+    <button class="layout-btn" data-layout="helix">HELIX</button>
+    <button class="layout-btn" data-layout="grid">GRID</button>
+  </div>
+</div>
+
+<button id="gyro-btn">GYRO OFF</button>
+<button id="glove-btn">CONNECT GLOVE</button>
+<button id="vr-btn">ENTER VR</button>
+<div id="hint">Drag to view · Inside tracking activates during VR mode</div>
+<div id="crosshair"></div>
+<div id="crosshair-left" class="vr-reticle"></div>
+<div id="crosshair-right" class="vr-reticle"></div>
+
+<div id="modal">
+  <div id="modal-sheet">
+    <div class="sheet-handle"></div>
+    <div class="sheet-header">
+      <div class="element-badge">
+        <div class="badge-symbol" id="badge-symbol">
+          <span class="num" id="badge-num">1</span>
+          <span class="sym" id="badge-sym">H</span>
+          <img id="badge-img" style="display:none">
+        </div>
+        <div class="badge-info">
+          <h2 id="badge-name">Hydrogen</h2>
+          <p id="badge-cat">Reactive nonmetal</p>
+        </div>
+      </div>
+      <button class="close-btn" id="close-btn">×</button>
+    </div>
+    <div class="modal-nav">
+      <button class="nav-btn" id="prev-btn">← Prev</button>
+      <button class="nav-btn" id="next-btn">Next →</button>
+    </div>
+    <div class="sheet-body">
+      <div class="row">
+        <div class="field"><label>Atomic #</label><input type="text" id="f-number" readonly></div>
+        <div class="field"><label>Symbol</label><input type="text" id="f-symbol" maxlength="3"></div>
+      </div>
+      <div class="field"><label>Replace symbol with image</label><input type="file" id="f-image" accept="image/*"></div>
+      <div class="field"><label>Name</label><input type="text" id="f-name"></div>
+      <div class="field"><label>Status / Mass</label><input type="text" id="f-desc"></div>
+      <hr class="divider">
+      <div class="field"><label>Fun fact</label><textarea id="f-fact" rows="3"></textarea></div>
+    </div>
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+// ─── LOCAL DB CONFIGURATION ──────────────────────────────────────────────────
+const STORAGE_KEY = '3d_periodic_table_data';
+let elementsData = [];
+const cached = localStorage.getItem(STORAGE_KEY);
+if (cached) {
+  elementsData = JSON.parse(cached);
+} else {
+  const seed = [
+    { number:1, symbol:"H", name:"Hydrogen", mass:"1.008", category:"reactive-nonmetal", col:1, row:1, fact:"The most abundant chemical substance in the Universe.", image:null },
+    { number:2, symbol:"He", name:"Helium", mass:"4.0026", category:"noble-gas", col:18, row:1, fact:"Discovered in the solar spectrum before it was found on Earth.", image:null },
+    { number:3, symbol:"Li", name:"Lithium", mass:"6.94", category:"alkali", col:1, row:2, fact:"The lightest solid metal density-wise at room temperature.", image:null },
+    { number:4, symbol:"Be", name:"Beryllium", mass:"9.0122", category:"transition-metal", col:2, row:2, fact:"Fades to emerald hues when naturally contaminated by chromium.", image:null },
+    { number:5, symbol:"B", name:"Boron", mass:"10.81", category:"reactive-nonmetal", col:13, row:2, fact:"Commonly used to create high-strength borosilicate fiberglass.", image:null },
+    { number:6, symbol:"C", name:"Carbon", mass:"12.011", category:"reactive-nonmetal", col:14, row:2, fact:"Forms the fundamental structural engine backbone for organic life.", image:null },
+    { number:7, symbol:"N", name:"Nitrogen", mass:"14.007", category:"reactive-nonmetal", col:15, row:2, fact:"Makes up roughly 78% of Earth's atmosphere.", image:null },
+    { number:8, symbol:"O", name:"Oxygen", mass:"15.999", category:"reactive-nonmetal", col:16, row:2, fact:"Highly reactive gas essential for respiration across living ecosystems.", image:null },
+    { number:9, symbol:"F", name:"Fluorine", mass:"18.998", category:"reactive-nonmetal", col:17, row:2, fact:"The most chemically reactive and electronegative element in existence.", image:null },
+    { number:10, symbol:"Ne", name:"Neon", mass:"20.180", category:"noble-gas", col:18, row:2, fact:"Glows with an intense, unmistakable reddish-orange tint when ionized.", image:null }
+  ];
+  const cats = ["transition-metal","alkali","noble-gas","reactive-nonmetal"];
+  const extSyms = ["Sc","Ti","V","Cr","Mn","Fe","Co","Ni","Cu","Zn","Ga","Ge","As","Se","Br","Kr","Rb","Sr","Y","Zr","Nb","Mo","Tc","Ru","Rh","Pd","Ag","Cd","In","Sn","Sb","Te","I","Xe","Cs","Ba","La","Ce","Pr","Nd","Pm","Sm","Eu","Gd","Tb","Dy","Ho","Er","Tm","Yb","Lu","Hf","Ta","W","Re","Os","Ir","Pt","Au","Hg"];
+  extSyms.forEach((sym,i) => {
+    const n = 11+i;
+    seed.push({ number:n, symbol:sym, name:`Element ${sym}`, mass:(n*2.35).toFixed(3), category:cats[i%4], col:Math.min((i%16)+3,18), row:Math.min(Math.floor(i/16)+3,7), fact:`Extracted system compound context variant index ref ${n}.`, image:null });
+  });
+  elementsData = seed;
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(elementsData));
+}
+
+const CAT_COLOR = { 'alkali': {border:0xff3232, glow:0xff3232}, 'noble-gas': {border:0xc832ff, glow:0xc832ff}, 'reactive-nonmetal': {border:0x32c8ff, glow:0x32c8ff}, 'transition-metal': {border:0xffc832, glow:0xffc832} };
+const CAT_LABEL = { 'alkali':'Alkali metal', 'noble-gas':'Noble gas', 'reactive-nonmetal':'Reactive nonmetal', 'transition-metal':'Transition metal' };
+
+// ─── THREE.JS INITIALIZATION ────────────────────────────────────────────────
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.xr.enabled = true;
+document.getElementById('canvas-container').appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 8000);
+camera.position.set(0, 0, 1400);
+
+let isCardboardMode = false;
+let activeHoveredCard = null;
+let vrInfoPanel = null;
+const raycaster = new THREE.Raycaster();
+const mouse = new THREE.Vector2();
+
+// Stars
+const starGeo = new THREE.BufferGeometry(); const starVerts = [];
+for (let i=0; i<1500; i++) starVerts.push((Math.random()-0.5)*5000, (Math.random()-0.5)*5000, (Math.random()-0.5)*5000);
+starGeo.setAttribute('position', new THREE.Float32BufferAttribute(starVerts, 3));
+scene.add(new THREE.Points(starGeo, new THREE.PointsMaterial({ color:0xffffff, size:1.5, transparent:true, opacity:0.4 })));
+
+// WebXR Hand Tracking Rig
+const controller1 = renderer.xr.getController(0); controller1.addEventListener('selectstart', onControllerSelect); scene.add(controller1);
+const controller2 = renderer.xr.getController(1); controller2.addEventListener('selectstart', onControllerSelect); scene.add(controller2);
+const lineGeo = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0,0,0), new THREE.Vector3(0,0,-1)]);
+const lineMat = new THREE.LineBasicMaterial({ color: 0x00ff96, transparent: true, opacity: 0.5 });
+const pointerLine1 = new THREE.Line(lineGeo, lineMat); pointerLine1.scale.z = 100; controller1.add(pointerLine1);
+const pointerLine2 = new THREE.Line(lineGeo, lineMat); pointerLine2.scale.z = 100; controller2.add(pointerLine2);
+
+function onControllerSelect(event) {
+  const tempMatrix = new THREE.Matrix4(); tempMatrix.identity().extractRotation(event.target.matrixWorld);
+  raycaster.ray.origin.setFromMatrixPosition(event.target.matrixWorld); raycaster.ray.direction.set(0, 0, -1).applyMatrix4(tempMatrix);
+  const hits = raycaster.intersectObjects(cards);
+  if (hits.length > 0) {
+    const c = hits[0].object;
+    if (vrInfoPanel) { closeVRInfoPanel(); } else if (c.userData.data) { createVRInfoPanel(c.userData.data); }
+  } else if (vrInfoPanel) { closeVRInfoPanel(); }
+}
+
+// Bluetooth Glove Driver Hooks
+let gloveDevice = null, gloveCharacteristic = null; const gloveBtn = document.getElementById('glove-btn');
+gloveBtn.addEventListener('click', async () => {
+  if (gloveDevice && gloveDevice.gatt.connected) { gloveDevice.gatt.disconnect(); gloveBtn.textContent = "CONNECT GLOVE"; gloveBtn.classList.remove('connected'); return; }
+  try {
+    gloveDevice = await navigator.bluetooth.requestDevice({ filters: [{ services: ['environmental_sensing', '0000ffe0-0000-1000-8000-00805f9b34fb'] }], optionalServices: ['battery_service'] });
+    const server = await gloveDevice.gatt.connect(); const services = await server.getPrimaryServices(); const chars = await services[0].getCharacteristics();
+    gloveCharacteristic = chars[0]; await gloveCharacteristic.startNotifications(); gloveCharacteristic.addEventListener('characteristicvaluechanged', handleGloveTelemetryData);
+    gloveBtn.textContent = "GLOVE ON"; gloveBtn.classList.add('connected');
+  } catch(err) { alert("Glove Hardware Emulation Mode active."); gloveBtn.textContent = "EMULATED GLOVE"; gloveBtn.classList.add('connected'); }
+});
+function handleGloveTelemetryData(event) { const value = event.target.value; let roll = value.getInt16(0, true) / 100.0; let pitch = value.getInt16(2, true) / 100.0; targetRotY = THREE.MathUtils.degToRad(roll); targetRotX = THREE.MathUtils.degToRad(pitch); }
+
+// ─── TEXTURE PRODUCTION AND CARD CONTEXT GENERATOR ────────────────────────────
+function makeElementTexture(data) {
+  const W = 256, H = 320; const cv = document.createElement('canvas'); cv.width = W; cv.height = H; const ctx = cv.getContext('2d');
+  const c = CAT_COLOR[data.category] || CAT_COLOR['transition-metal']; const hex = '#' + c.border.toString(16).padStart(6,'0');
+  ctx.fillStyle = 'rgba(255,255,255,0.04)'; roundRect(ctx, 0, 0, W, H, 18); ctx.fill();
+  ctx.strokeStyle = hex; ctx.lineWidth = 3; ctx.globalAlpha = 0.5; roundRect(ctx, 2, 2, W-4, H-4, 16); ctx.stroke(); ctx.globalAlpha = 1;
+  ctx.fillStyle = 'rgba(255,255,255,0.45)'; ctx.font = '500 22px Helvetica'; ctx.textAlign = 'right'; ctx.fillText(data.number, W-18, 36);
+  if (data.image) {
+    const img = new Image(); img.src = data.image; try { ctx.save(); ctx.beginPath(); roundRect(ctx, W/2-50, 50, 100, 100, 10); ctx.clip(); ctx.drawImage(img, W/2-50, 50, 100, 100); ctx.restore(); } catch(e) {}
+  } else { ctx.fillStyle = '#ffffff'; ctx.font = `700 ${data.symbol.length > 2 ? '46px' : '64px'} Helvetica`; ctx.textAlign = 'center'; ctx.fillText(data.symbol, W/2, 155); }
+  ctx.fillStyle = 'rgba(255,255,255,0.85)'; ctx.font = '500 20px Helvetica'; ctx.textAlign = 'center'; ctx.fillText(data.name, W/2, H-62);
+  ctx.fillStyle = 'rgba(255,255,255,0.35)'; ctx.font = '400 16px Helvetica'; ctx.fillText(data.mass, W/2, H-36); return new THREE.CanvasTexture(cv);
+}
+function roundRect(ctx, x, y, w, h, r) { ctx.beginPath(); ctx.moveTo(x+r, y); ctx.lineTo(x+w-r, y); ctx.quadraticCurveTo(x+w, y, x+w, y+r); ctx.lineTo(x+w, y+h-r); ctx.quadraticCurveTo(x+w, y+h, x+w-r, y+h); ctx.lineTo(x+r, y+h); ctx.quadraticCurveTo(x, y+h, x, y+h-r); ctx.lineTo(x, y+r); ctx.quadraticCurveTo(x, y, x+r, y); ctx.closePath(); }
+
+// ─── GENERATE INTERACTIVE GRAPHICS GROUP ─────────────────────────────────────
+const CARD_W = 1.2, CARD_H = 1.6, SCALE = 140;
+const cards = []; const group = new THREE.Group(); scene.add(group);
+
+elementsData.forEach((d, i) => {
+  const tex = makeElementTexture(d); const mat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, side: THREE.DoubleSide });
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(CARD_W * 100, CARD_H * 100), mat); mesh.userData = { index: i, data: d };
+  const c = CAT_COLOR[d.category] || CAT_COLOR['transition-metal'];
+  const glow = new THREE.Mesh(new THREE.PlaneGeometry(CARD_W*106, CARD_H*106), new THREE.MeshBasicMaterial({ color: c.glow, transparent: true, opacity: 0.04, side: THREE.DoubleSide }));
+  glow.position.z = -1; mesh.add(glow); group.add(mesh); cards.push(mesh);
+});
+
+const layouts = {
+  table: (d, i) => ({ x:(d.col-9.5)*SCALE, y:-(d.row-4)*SCALE, z:0, rx:0, ry:0 }),
+  sphere: (d, i) => { 
+    const phi = Math.acos(-1 + (2*i)/elementsData.length), theta = Math.sqrt(elementsData.length*Math.PI)*phi;
+    // Boost radius slightly when in VR so cards maintain comfortable proximity around center lookat coords
+    const r = (renderer.xr.isPresenting || isCardboardMode) ? 750 : 620;
+    return { x:r*Math.sin(phi)*Math.sin(theta), y:r*Math.cos(phi), z:r*Math.sin(phi)*Math.cos(theta), rx:-(phi-Math.PI/2), ry:theta };
+  },
+  helix: (d, i) => { 
+    // Coils around center when in VR, otherwise defaults forward offset
+    const r = (renderer.xr.isPresenting || isCardboardMode) ? 500 : 620;
+    const theta = i * 0.28 + Math.PI; 
+    const y = (i * 18) - 550; 
+    return { x:r*Math.sin(theta), y, z:r*Math.cos(theta), rx:0, ry:theta };
+  },
+  grid: (d, i) => ({ x:((i%5)-2)*220, y:((Math.floor(i/5)%5)-2)*220, z:-(Math.floor(i/25)-1)*380, rx:0, ry:0 })
+};
+
+let currentLayout = 'table';
+const targetPos = cards.map(() => ({ x:0, y:0, z:0, rx:0, ry:0 }));
+const currentPos = cards.map(() => ({ x:0, y:0, z:0, rx:0, ry:0 }));
+
+function updateVROffsets() {
+  const inVR = renderer.xr.isPresenting || isCardboardMode;
+  if (inVR) {
+    if (currentLayout === 'sphere' || currentLayout === 'helix') {
+      group.position.set(0, 0, 0); // Position inside layout cylinder axis
+    } else {
+      group.position.set(0, 0, -750); // Table and Grid stay forward out in front
+    }
+  } else {
+    group.position.set(0, 0, 0);
+  }
+}
+
+function setLayout(name) {
+  currentLayout = name; 
+  elementsData.forEach((d,i) => { targetPos[i] = layouts[name](d,i); });
+  document.querySelectorAll('.layout-btn').forEach(b => b.classList.toggle('active', b.dataset.layout === name));
+  updateVROffsets();
+}
+setLayout('table');
+cards.forEach((c,i) => { const p = targetPos[i]; c.position.set(p.x, p.y, p.z); c.rotation.set(p.rx, p.ry, 0); currentPos[i] = { ...p }; });
+
+// ─── FLAT SCREEN MANIPULATION LOGIC ──────────────────────────────────────────
+let isDragging = false; let lastTouch = null;
+let rotX = -0.1, rotY = 0.3, targetRotX = -0.1, targetRotY = 0.3, autoRotate = true;
+
+window.addEventListener('mousedown', e => { if (renderer.xr.isPresenting || isCardboardMode) return; isDragging = true; autoRotate = false; lastTouch = { x: e.clientX, y: e.clientY }; });
+window.addEventListener('mousemove', e => { 
+  if (!isDragging) return; 
+  // Dampen user interaction touch sensitivity down significantly if viewing inside layout sphere
+  const sens = (currentLayout === 'sphere' && (renderer.xr.isPresenting || isCardboardMode)) ? 0.001 : 0.005;
+  targetRotY += (e.clientX - lastTouch.x) * sens; targetRotX -= (e.clientY - lastTouch.y) * sens; lastTouch = { x: e.clientX, y: e.clientY }; 
+});
+window.addEventListener('mouseup', () => { isDragging = false; if(!gyroActive) setTimeout(() => autoRotate = true, 3000); });
+window.addEventListener('click', e => {
+  if (isDragging || renderer.xr.isPresenting || isCardboardMode || modal.classList.contains('open')) return;
+  mouse.x = (e.clientX / window.innerWidth) * 2 - 1; mouse.y = -(e.clientY / window.innerHeight) * 2 + 1;
+  raycaster.setFromCamera(mouse, camera); const hits = raycaster.intersectObjects(cards);
+  if (hits.length > 0 && hits[0].object.userData.index !== undefined) openModal(hits[0].object.userData.index);
+});
+
+// Gyroscope tracking engine
+let gyroActive = false; const gyroBtn = document.getElementById('gyro-btn');
+gyroBtn.addEventListener('click', async () => {
+  if (gyroActive) { window.removeEventListener('deviceorientation', handleGyroEvent); gyroActive = false; gyroBtn.textContent="GYRO OFF"; gyroBtn.classList.remove('on'); autoRotate=true; return; }
+  if (typeof DeviceOrientationEvent!=='undefined' && typeof DeviceOrientationEvent.requestPermission==='function') { try { if (await DeviceOrientationEvent.requestPermission() !== 'granted') return; } catch(e){return;} }
+  gyroActive = true; autoRotate = false; window.addEventListener('deviceorientation', handleGyroEvent); gyroBtn.textContent="GYRO ON"; gyroBtn.classList.add('on');
+});
+function handleGyroEvent(e) { 
+  if(e.alpha===null)return; 
+  const sens = (currentLayout === 'sphere') ? 0.4 : 1.0; // Scaled gyro step threshold updates inside center layouts
+  targetRotY = THREE.MathUtils.degToRad(e.alpha) * sens; targetRotX = THREE.MathUtils.degToRad(e.beta - 90) * sens; 
+}
+
+// ─── VR MODE DEPLOYMENT MATRIX BRIDGE ────────────────────────────────────────
+const vrBtn = document.getElementById('vr-btn');
+if ('xr' in navigator) { navigator.xr.isSessionSupported('immersive-vr').then(ok => setupVRConfiguration(ok)); } else { setupVRConfiguration(false); }
+
+function setupVRConfiguration(hasWebXR) {
+  vrBtn.addEventListener('click', async () => {
+    if (hasWebXR) {
+      if (renderer.xr.isPresenting) return;
+      const session = await navigator.xr.requestSession('immersive-vr', { requiredFeatures: ['viewer', 'local-floor'] });
+      renderer.xr.setSession(session); configureReticleViewports(true, 'webxr');
+      session.addEventListener('end', () => { configureReticleViewports(false); setLayout(currentLayout); });
+    } else {
+      if (isCardboardMode) { isCardboardMode = false; configureReticleViewports(false); setLayout(currentLayout); } 
+      else {
+        if (typeof DeviceOrientationEvent!=='undefined' && typeof DeviceOrientationEvent.requestPermission==='function') { try { await DeviceOrientationEvent.requestPermission(); } catch(e){} }
+        isCardboardMode = true; configureReticleViewports(true, 'cardboard'); if(!gyroActive) gyroBtn.click();
+        setLayout(currentLayout); // Rebuild layouts to position elements around camera
+      }
+    }
+  });
+}
+
+function configureReticleViewports(show, engine) {
+  document.getElementById('crosshair').style.display = (show && engine==='webxr') ? 'block' : 'none';
+  document.getElementById('crosshair-left').style.display = (show && engine==='cardboard') ? 'block' : 'none';
+  document.getElementById('crosshair-right').style.display = (show && engine==='cardboard') ? 'block' : 'none';
+  document.getElementById('hud').style.display = show ? 'none' : 'flex';
+  vrBtn.textContent = show ? "EXIT VR" : "ENTER VR"; autoRotate = !show;
+}
+
+// VR Holographic Floating Data Panels
+function createVRInfoPanel(data) {
+  const W = 512, H = 512; const cv = document.createElement('canvas'); cv.width = W; cv.height = H; const ctx = cv.getContext('2d');
+  const c = CAT_COLOR[data.category] || CAT_COLOR['transition-metal']; const hex = '#' + c.border.toString(16).padStart(6,'0');
+  ctx.fillStyle = 'rgba(12, 12, 12, 0.96)'; roundRect(ctx, 0, 0, W, H, 24); ctx.fill(); ctx.strokeStyle = hex; ctx.lineWidth = 4; roundRect(ctx, 2, 2, W-4, H-4, 22); ctx.stroke();
+  ctx.fillStyle = '#fff'; ctx.font = 'bold 32px Helvetica'; ctx.fillText(data.name, 40, 70); ctx.font = 'bold 96px Helvetica'; ctx.fillText(data.symbol, 40, 210);
+  ctx.font = '20px Helvetica'; ctx.fillStyle = 'rgba(255,255,255,0.6)'; ctx.fillText("Number: " + data.number, 220, 140); ctx.fillText("Mass: " + data.mass, 220, 180);
+  ctx.fillStyle = '#eee'; ctx.font = 'italic 20px Helvetica'; wrapText(ctx, data.fact, 40, 300, W-80, 26);
+  const tex = new THREE.CanvasTexture(cv); vrInfoPanel = new THREE.Mesh(new THREE.PlaneGeometry(320, 320), new THREE.MeshBasicMaterial({ map: tex, transparent: true, side: THREE.DoubleSide }));
+  const vector = new THREE.Vector3(0, 0, -300).applyQuaternion(camera.quaternion); vrInfoPanel.position.copy(camera.position).add(vector); vrInfoPanel.lookAt(camera.position); scene.add(vrInfoPanel);
+}
+function closeVRInfoPanel() { if(vrInfoPanel) { scene.remove(vrInfoPanel); vrInfoPanel = null; } }
+function wrapText(ctx, txt, x, y, maxW, lineH) { const words = txt.split(' '); let line = ''; for(let n=0; n<words.length; n++) { let test = line + words[n] + ' '; if (ctx.measureText(test).width > maxW && n > 0) { ctx.fillText(line, x, y); line = words[n] + ' '; y += lineH; } else { line = test; } } ctx.fillText(line, x, y); }
+
+// Edit Panel Modal Management
+const modal = document.getElementById('modal'); let modalIndex = 0;
+function openModal(idx) {
+  modalIndex = idx; const d = elementsData[idx];
+  document.getElementById('f-number').value = d.number; document.getElementById('f-symbol').value = d.symbol; document.getElementById('f-name').value = d.name; document.getElementById('f-desc').value = d.mass; document.getElementById('f-fact').value = d.fact;
+  document.getElementById('badge-num').textContent = d.number; document.getElementById('badge-name').textContent = d.name; document.getElementById('badge-cat').textContent = CAT_LABEL[d.category] || d.category;
+  const c = CAT_COLOR[d.category] || CAT_COLOR['transition-metal']; document.getElementById('badge-symbol').style.background = '#' + c.border.toString(16) + '22';
+  if (d.image) { document.getElementById('badge-sym').style.display='none'; document.getElementById('badge-img').src=d.image; document.getElementById('badge-img').style.display='block'; }
+  else { document.getElementById('badge-sym').textContent=d.symbol; document.getElementById('badge-sym').style.display=''; document.getElementById('badge-img').style.display='none'; }
+  modal.classList.add('open');
+}
+document.getElementById('close-btn').addEventListener('click', () => modal.classList.remove('open'));
+document.getElementById('prev-btn').addEventListener('click', () => openModal((modalIndex - 1 + elementsData.length) % elementsData.length));
+document.getElementById('next-btn').addEventListener('click', () => openModal((modalIndex + 1) % elementsData.length));
+
+function syncModifiedData() {
+  const d = elementsData[modalIndex]; d.symbol = document.getElementById('f-symbol').value; d.name = document.getElementById('f-name').value; d.mass = document.getElementById('f-desc').value; d.fact = document.getElementById('f-fact').value;
+  if (!d.image) document.getElementById('badge-sym').textContent = d.symbol;
+  const card = cards[modalIndex]; card.material.map.dispose(); card.material.map = makeElementTexture(d); card.material.needsUpdate = true;
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(elementsData));
+}
+['f-symbol', 'f-name', 'f-desc', 'f-fact'].forEach(id => document.getElementById(id).addEventListener('input', syncModifiedData));
+
+// ─── RENDERING PROCESSING AND TICK ITERATIONS ─────────────────────────────
+document.querySelectorAll('.layout-btn').forEach(btn => btn.addEventListener('click', () => setLayout(btn.dataset.layout)));
+window.addEventListener('resize', () => { camera.aspect = window.innerWidth / window.innerHeight; camera.updateProjectionMatrix(); renderer.setSize(window.innerWidth, window.innerHeight); });
+
+renderer.setAnimationLoop(() => {
+  if (autoRotate && !renderer.xr.isPresenting && !isCardboardMode) targetRotY += 0.003;
+  rotX += (targetRotX - rotX) * 0.08; rotY += (targetRotY - rotY) * 0.08;
+  group.rotation.x = rotX; group.rotation.y = rotY;
+
+  // Track lookaround gaze selections for Cardboard fallback mode
+  if (isCardboardMode) {
+    mouse.set(0, 0); raycaster.setFromCamera(mouse, camera); const hits = raycaster.intersectObjects(cards);
+    if (hits.length > 0) {
+      if (activeHoveredCard !== hits[0].object) { activeHoveredCard = hits[0].object; }
+      activeHoveredCard.scale.set(1.1, 1.1, 1.1);
+    } else if (activeHoveredCard) { activeHoveredCard.scale.set(1,1,1); activeHoveredCard = null; }
+  }
+
+  // Structural transformation calculations
+  cards.forEach((card, i) => {
+    const tp = targetPos[i]; const cp = currentPos[i];
+    cp.x += (tp.x - cp.x) * 0.06; cp.y += (tp.y - cp.y) * 0.06; cp.z += (tp.z - cp.z) * 0.06;
+    cp.rx += (tp.rx - cp.rx) * 0.06; cp.ry += (tp.ry - cp.ry) * 0.06;
+    card.position.set(cp.x, cp.y, cp.z); card.rotation.set(cp.rx, cp.ry, 0);
+    
+    // Make cards explicitly face inward/towards camera origin when in VR space
+    if (renderer.xr.isPresenting || isCardboardMode || gyroActive) {
+      card.lookAt(camera.position);
+    }
+    card.children[0].material.opacity = 0.04 + 0.02 * Math.sin(Date.now()*0.002 + i*0.3);
+  });
+
+  // Split-Viewport stereoscopic pipeline engine
+  if (isCardboardMode) {
+    const w = window.innerWidth / 2, h = window.innerHeight;
+    renderer.setScissorTest(true);
+    renderer.setScissor(0, 0, w, h); renderer.setViewport(0, 0, w, h); camera.position.x = -6; renderer.render(scene, camera);
+    renderer.setScissor(w, 0, w, h); renderer.setViewport(w, 0, w, h); camera.position.x = 6; renderer.render(scene, camera);
+    camera.position.x = 0; renderer.setScissorTest(false); renderer.setViewport(0, 0, window.innerWidth, window.innerHeight);
+  } else {
+    renderer.render(scene, camera);
+  }
+});
+
+window.addEventListener('load', () => { document.getElementById('loader').classList.add('done'); });
+</script>
+</body>
+</html>

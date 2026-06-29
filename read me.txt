@@ -1,0 +1,1 @@
+third attempt at adjusting movement sensitivity and changing camera view in the different parts of the code
